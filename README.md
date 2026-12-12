@@ -334,7 +334,7 @@ Every change worth telling a user about adds a line here under
 heading to the version and its date, and those lines become the release
 notes.
 
-### Unreleased
+### v4.8.2 (2026-12-12)
 
 - The window uses about 30% less memory: it is built on the Fyne fork at
   `v2.9.0-ushineko.7`, which frees fonts after a theme change, lets widgets
