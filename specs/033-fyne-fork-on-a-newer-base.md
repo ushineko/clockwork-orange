@@ -52,8 +52,8 @@ and carried requirements the module graph no longer needs.
   windows and darwin.
 - [x] R4: E2E step 1 on the Linux desk.
 - [x] `make test`, `make lint` and `govulncheck ./...` pass.
-- [ ] The released build runs on njv-cachyos, cachyos, the Mac and Windows
-  (E2E step 2).
+- [ ] The released build runs on both Plasma desks, the Mac and both
+  Windows machines (E2E step 2).
 
 ## Risks & Assumptions
 
@@ -73,13 +73,13 @@ and carried requirements the module graph no longer needs.
 1. Build `cmd/clockwork-orange-gui` at this branch and at `main`, run each
    from a throwaway `HOME` and lock directory on the Plasma Wayland desk for
    two minutes, and read `Pss_Anon` at 60 s and 120 s, twice. (R4)
-2. After the release, install it with the installer on njv-cachyos, cachyos,
-   the Mac and Windows; open the window and check `--version` and that the
-   Wallpaper card and sections draw. (release)
+2. After the release, install it with the installer on both Plasma desks,
+   the Mac and both Windows machines; open the window and check
+   `--version` and that the Wallpaper card and sections draw. (release)
 
 ### Results
 
-1. 2026-12-12, njv-cachyos, Plasma 6 Wayland:
+1. 2026-12-12, the Plasma 6 Wayland desk:
 
    | Build | 60 s | 120 s |
    |-------|------|-------|
