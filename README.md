@@ -334,6 +334,13 @@ Every change worth telling a user about adds a line here under
 heading to the version and its date, and those lines become the release
 notes.
 
+### Unreleased
+
+- The window uses about 30% less memory: it is built on the Fyne fork at
+  `v2.9.0-ushineko.7`, which frees fonts after a theme change, lets widgets
+  taken out of the window go sooner, and parses fallback fonts only when text
+  needs them. fynedesygn is at 0.1.129.
+
 ### v4.8.1 (2026-11-18)
 
 - The Wallpaper card no longer drifts to "Not rotating: no window timer is
