@@ -334,6 +334,12 @@ Every change worth telling a user about adds a line here under
 heading to the version and its date, and those lines become the release
 notes.
 
+### Unreleased
+
+- The Linux installer upgrades an install whose `~/.local/bin` links replaced
+  files that were there before; it used to stop with "outside the directory it
+  belongs in". The installers are built with fynstall 0.2.7 (#67).
+
 ### v4.8.2 (2026-12-12)
 
 - The window uses about 30% less memory: it is built on the Fyne fork at
