@@ -334,7 +334,7 @@ Every change worth telling a user about adds a line here under
 heading to the version and its date, and those lines become the release
 notes.
 
-### Unreleased
+### v4.8.3 (2026-12-12)
 
 - The Linux installer upgrades an install whose `~/.local/bin` links replaced
   files that were there before; it used to stop with "outside the directory it
