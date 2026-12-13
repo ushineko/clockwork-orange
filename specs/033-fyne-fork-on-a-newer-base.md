@@ -2,7 +2,7 @@
 
 **Issue**: #65
 
-## Status: INCOMPLETE (E2E on the other desks pending the release)
+## Status: COMPLETE
 
 - **Priority**: Medium
 - **Estimated Complexity**: Low
@@ -52,7 +52,7 @@ and carried requirements the module graph no longer needs.
   windows and darwin.
 - [x] R4: E2E step 1 on the Linux desk.
 - [x] `make test`, `make lint` and `govulncheck ./...` pass.
-- [ ] The released build runs on both Plasma desks, the Mac and both
+- [x] The released build runs on both Plasma desks, the Mac and both
   Windows machines (E2E step 2).
 
 ## Risks & Assumptions
@@ -88,7 +88,19 @@ and carried requirements the module graph no longer needs.
 
    About 50 MB (30%) lower at 120 s, and growth from 60 s to 120 s falls from
    6–8 MB to 1–2 MB.
-2. Pending the release.
+2. 2026-12-12, v4.8.2 (9c47a9a) on every machine; `--version` reads
+   v4.8.2 on each, and each service or window is running after the
+   upgrade:
+   - the Plasma desk: the release's CLI installer. The first try stopped on
+     the `~/.local/bin` links (#67); ran the installed 4.8.0's
+     `uninstall -cli -upgrade`, then the installer. Service active.
+   - the second Plasma desk: the release's `clockwork-orange-git` package
+     with `pacman -U`. Service active.
+   - the Mac: the release zip's app bundle in place of 4.7.2's, quarantine
+     cleared, window relaunched.
+   - both Windows machines: the release's CLI installer upgraded 4.7.0 and
+     4.7.1 through their own uninstallers; the window relaunched where it
+     had been running.
 
 ### Prod visibility
 

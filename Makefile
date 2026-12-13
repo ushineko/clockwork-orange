@@ -188,7 +188,7 @@ pkg-deb: build build-gui ## Build the Debian package from this checkout (needs d
 # fynstall builds the installers (spec 025). Pinned to a release, the way the
 # linter is: a released builder needs no checkout, and an installer is tied to
 # the fynstall that built it.
-FYNSTALL_VERSION?=v0.1.1
+FYNSTALL_VERSION?=v0.2.7
 FYNSTALL=go run github.com/ushineko/fynstall/cmd/fynstall@$(FYNSTALL_VERSION)
 INSTALLER_STAGE=build/installer
 
