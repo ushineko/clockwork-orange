@@ -39,15 +39,31 @@ jobs:
     - name: Build GUI
       run: make build-gui
 
-  # Spec 031 R9. The stable_diffusion plugin needs the stable-diffusion.cpp
-  # libraries, built here at the release malina pins (SD_VERSION in the
-  # Makefile). The runner is pinned to 24.04 rather than ubuntu-latest: the
-  # libraries' glibc floor is whatever they are built on, and the script fails
-  # the job above SD_GLIBC_CEILING (2.39), so a runner that moved on would
-  # otherwise raise the floor of every package built from this artifact.
+  # Spec 031 R9, spec 034 R3. The stable_diffusion plugin needs the
+  # stable-diffusion.cpp libraries, built here at the release malina pins
+  # (SD_VERSION in the Makefile), one set per platform. The Linux runner is
+  # pinned to 24.04 rather than ubuntu-latest: the libraries' glibc floor is
+  # whatever they are built on, and the script fails the job above
+  # SD_GLIBC_CEILING (2.39), so a runner that moved on would otherwise raise
+  # the floor of every package built from this artifact. The macOS set targets
+  # macOS 13 whatever the runner runs; the script checks that too.
   build-sd-lib:
-    name: Build Stable Diffusion library
-    runs-on: ubuntu-24.04
+    name: Build Stable Diffusion library (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-amd64-vulkan, os: ubuntu-24.04, backend: vulkan, main: libstable-diffusion.so }
+          - { name: windows-amd64-vulkan, os: windows-latest, backend: vulkan, main: stable-diffusion.dll }
+          - { name: darwin-arm64-metal, os: macos-latest, backend: metal, main: libstable-diffusion.dylib }
+    defaults:
+      run:
+        shell: bash
+    env:
+      # The Vulkan SDK upstream's own Windows release job builds with.
+      VULKAN_VERSION: 1.4.328.1
+      VULKAN_SDK_SHA256: a8675df6d538079c2a719a9373994948091db785b48f142e024254e76348d16c
     steps:
     - uses: actions/checkout@v4
     - name: Pinned version
@@ -58,24 +74,52 @@ jobs:
       uses: actions/cache@v4
       with:
         path: build/sd-lib
-        key: sd-lib-${{ steps.pin.outputs.version }}-${{ hashFiles('scripts/build-sd-lib.sh') }}
-    - name: Install build dependencies
-      if: steps.cache.outputs.cache-hit != 'true'
+        key: sd-lib-${{ matrix.name }}-${{ steps.pin.outputs.version }}-${{ hashFiles('scripts/build-sd-lib.sh') }}
+    - name: Install build dependencies (Linux)
+      if: steps.cache.outputs.cache-hit != 'true' && runner.os == 'Linux'
       run: |
         sudo apt-get update
         sudo apt-get install -y build-essential cmake libvulkan-dev glslc spirv-headers
-    - name: Build the library
-      if: steps.cache.outputs.cache-hit != 'true'
-      run: make sd-lib-build
+    - name: Install the Vulkan SDK (Windows)
+      if: steps.cache.outputs.cache-hit != 'true' && runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $exe = "$env:RUNNER_TEMP\VulkanSDK-Installer.exe"
+        curl.exe -fsSL -o $exe "https://sdk.lunarg.com/sdk/download/${env:VULKAN_VERSION}/windows/vulkansdk-windows-X64-${env:VULKAN_VERSION}.exe"
+        # Its glslc compiles the shaders that ship inside ggml-vulkan.dll, so
+        # run only the installer LunarG published (sdk/sha/<version>/...).
+        $got = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+        if ($got -ne $env:VULKAN_SDK_SHA256) { throw "Vulkan SDK installer hash $got, expected $env:VULKAN_SDK_SHA256" }
+        & $exe --accept-licenses --default-answer --confirm-command install
+        Add-Content $env:GITHUB_ENV "VULKAN_SDK=C:\VulkanSDK\${env:VULKAN_VERSION}"
+        Add-Content $env:GITHUB_PATH "C:\VulkanSDK\${env:VULKAN_VERSION}\Bin"
+    - name: Build the library (Linux, macOS)
+      if: steps.cache.outputs.cache-hit != 'true' && runner.os != 'Windows'
+      run: make sd-lib-build SD_BACKEND=${{ matrix.backend }}
+    - name: Build the library (Windows)
+      if: steps.cache.outputs.cache-hit != 'true' && runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        # The script runs in Git Bash with the MSVC environment loaded, which
+        # also puts Visual Studio's own ninja on PATH.
+        $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+        $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+        if (-not $vsPath) { throw "Visual Studio C++ tools not found" }
+        & "$vsPath\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+        $ver = (Select-String -Path Makefile -Pattern '^SD_VERSION\?=(.+)$').Matches[0].Groups[1].Value.Trim()
+        # Git's bash by full path: plain `bash` can be WSL's.
+        & "$env:ProgramFiles\Git\bin\bash.exe" scripts/build-sd-lib.sh $ver build/sd-lib ${{ matrix.backend }}
+        if ($LASTEXITCODE -ne 0) { throw "build-sd-lib.sh failed with exit code $LASTEXITCODE" }
     - name: Verify the library
       run: |
         # A cache hit skips the build, so check what is on disk either way.
-        test "$(cat build/sd-lib/VERSION)" = "${{ steps.pin.outputs.version }}"
-        (cd build/sd-lib && sha256sum --check SHA256SUMS)
-        test -f build/sd-lib/libstable-diffusion.so
+        test "$(tr -d '\r' < build/sd-lib/VERSION)" = "${{ steps.pin.outputs.version }}"
+        if command -v sha256sum >/dev/null; then sum="sha256sum"; else sum="shasum -a 256"; fi
+        (cd build/sd-lib && $sum --check SHA256SUMS)
+        test -f "build/sd-lib/${{ matrix.main }}"
     - uses: actions/upload-artifact@v4
       with:
-        name: sd-lib-linux-amd64-vulkan
+        name: sd-lib-${{ matrix.name }}
         path: build/sd-lib
         if-no-files-found: error
 
@@ -211,6 +255,7 @@ jobs:
   build-windows:
     name: Build Windows Executables
     runs-on: windows-latest
+    needs: build-sd-lib
     defaults:
       run:
         shell: pwsh
@@ -236,25 +281,43 @@ jobs:
         "package buildinfo`n`nfunc init() { Version = `"$ver`"; Commit = `"$sha`" }`n" | Set-Content internal/buildinfo/version_ci.go
         "APP_VERSION=$ver" | Add-Content $env:GITHUB_ENV
         go install $env:FYNE_TOOL
+    - uses: actions/download-artifact@v4
+      with:
+        name: sd-lib-windows-amd64-vulkan
+        path: build/sd-lib
+    - name: Stage the Stable Diffusion library
+      run: |
+        # `make sd-lib` on the other runners; this one has no make.
+        $embed = "internal/sdlib/embedded"
+        Get-ChildItem $embed -Exclude .gitkeep | Remove-Item -Force
+        Copy-Item build/sd-lib/*.dll $embed
+        $ver = (Select-String -Path Makefile -Pattern '^SD_VERSION\?=(.+)$').Matches[0].Groups[1].Value.Trim()
+        [IO.File]::WriteAllText("$PWD/$embed/VERSION", "$ver`n")
+        "SD_VERSION=$ver" | Add-Content $env:GITHUB_ENV
+        Get-ChildItem $embed | Format-Table Name, Length
     - name: Build the CLI (no CGO)
       run: |
         $env:CGO_ENABLED = "0"
         New-Item -ItemType Directory -Force dist | Out-Null
-        go build -trimpath -ldflags "-s -w" -o dist/clockwork-orange.exe ./cmd/clockwork-orange
+        go build -tags sdembed -trimpath -ldflags "-s -w" -o dist/clockwork-orange.exe ./cmd/clockwork-orange
     - name: Build the GUI (fyne package, windowsgui subsystem, embedded icon)
       run: |
         $env:PATH = "${{ steps.msys2.outputs.msys2-location }}\ucrt64\bin;$env:PATH"
         $env:CGO_ENABLED = "1"
         # --icon is resolved relative to --src, so it must be absolute.
-        fyne package --os windows --name clockwork-orange-gui --tags migrated_fynedo --icon "$PWD/packaging/icons/clockwork-orange-512x512.png" `
+        fyne package --os windows --name clockwork-orange-gui --tags migrated_fynedo,sdembed --icon "$PWD/packaging/icons/clockwork-orange-512x512.png" `
           --app-id io.ushineko.clockwork-orange --app-version $env:APP_VERSION --release --src ./cmd/clockwork-orange-gui
         $exe = Get-ChildItem -Recurse -Filter clockwork-orange-gui.exe | Select-Object -First 1
         if (-not $exe) { throw "fyne package produced no clockwork-orange-gui.exe" }
         Move-Item $exe.FullName dist/clockwork-orange-gui.exe
     - name: Self-test
       run: |
-        $proc = Start-Process -FilePath ".\dist\clockwork-orange.exe" -ArgumentList "--self-test" -Wait -PassThru -NoNewWindow
-        if ($proc.ExitCode -ne 0) { throw "self-test failed with exit code $($proc.ExitCode)" }
+        $out = & .\dist\clockwork-orange.exe --self-test 2>&1 | Out-String
+        $code = $LASTEXITCODE
+        Write-Output $out
+        if ($code -ne 0) { throw "self-test failed with exit code $code" }
+        # Spec 034 R4: the packaged binary extracts and loads its library.
+        if (-not $out.Contains("[OK]   stable diffusion: $env:SD_VERSION")) { throw "self-test has no stable diffusion OK line for $env:SD_VERSION" }
         .\dist\clockwork-orange.exe version
     - name: Build the Windows installer (fynstall)
       shell: bash
@@ -281,6 +344,7 @@ jobs:
   build-macos:
     name: Build macOS App
     runs-on: macos-latest
+    needs: build-sd-lib
     steps:
     - uses: actions/checkout@v4
       with:
@@ -296,12 +360,18 @@ jobs:
         printf 'package buildinfo\n\nfunc init() { Version = "%s"; Commit = "%s" }\n' "$VER" "$SHA" > internal/buildinfo/version_ci.go
         echo "APP_VERSION=$VER" >> "$GITHUB_ENV"
         go install "$FYNE_TOOL"
+    - uses: actions/download-artifact@v4
+      with:
+        name: sd-lib-darwin-arm64-metal
+        path: build/sd-lib
+    - name: Stage the Stable Diffusion library
+      run: make sd-lib SD_LIB_SRC=build/sd-lib
     - name: Build the CLI (no CGO) and the app bundle
       run: |
         mkdir -p dist
-        CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o dist/clockwork-orange ./cmd/clockwork-orange
+        CGO_ENABLED=0 go build -tags sdembed -trimpath -ldflags "-s -w" -o dist/clockwork-orange ./cmd/clockwork-orange
         # --icon is resolved relative to --src, so it must be absolute.
-        CGO_ENABLED=1 fyne package --os darwin --name "Clockwork Orange" --tags migrated_fynedo --icon "$PWD/packaging/icons/clockwork-orange-512x512.png" \
+        CGO_ENABLED=1 fyne package --os darwin --name "Clockwork Orange" --tags migrated_fynedo,sdembed --icon "$PWD/packaging/icons/clockwork-orange-512x512.png" \
           --app-id io.ushineko.clockwork-orange --app-version "$APP_VERSION" --release --src ./cmd/clockwork-orange-gui
         APP=$(find . -maxdepth 3 -name "Clockwork Orange.app" -type d | head -1)
         [ -n "$APP" ] || { echo "fyne package produced no .app"; exit 1; }
@@ -337,7 +407,9 @@ jobs:
         rm -f "$RUNNER_TEMP/sig.txt"
     - name: Self-test
       run: |
-        "dist/Clockwork Orange.app/Contents/MacOS/clockwork-orange" --self-test
+        "dist/Clockwork Orange.app/Contents/MacOS/clockwork-orange" --self-test | tee "$RUNNER_TEMP/selftest.txt"
+        # Spec 034 R4: the packaged binary extracts and loads its library.
+        grep -F "[OK]   stable diffusion: $(sed -n 's/^SD_VERSION?=//p' Makefile)" "$RUNNER_TEMP/selftest.txt"
         "dist/Clockwork Orange.app/Contents/MacOS/clockwork-orange" version
     - name: Zip
       run: |

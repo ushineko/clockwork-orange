@@ -97,3 +97,13 @@ func TestMakefileVersionMatchesThePin(t *testing.T) {
 	require.NotNil(t, m, "Makefile has no SD_VERSION")
 	require.Equal(t, PinnedVersion, string(m[1]))
 }
+
+// Spec 034 R7: an Intel Mac has no library to embed and says why.
+func TestNoLibraryMessage(t *testing.T) {
+	require.Contains(t, noLibraryMessage("darwin", "amd64"), "Apple Silicon")
+	for _, p := range [][2]string{{"darwin", "arm64"}, {"windows", "amd64"}, {"linux", "amd64"}} {
+		msg := noLibraryMessage(p[0], p[1])
+		require.NotContains(t, msg, "Apple Silicon", p)
+		require.Contains(t, msg, "-tags sdembed", p)
+	}
+}

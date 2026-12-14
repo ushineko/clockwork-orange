@@ -28,8 +28,8 @@ type Options struct {
 	LibDir string
 	// ModelPath is the checkpoint to load.
 	ModelPath string
-	// Backend is "", "auto", "cpu" or "vulkan"; "" and "auto" use the
-	// library default.
+	// Backend is "", "auto", "cpu", "vulkan" or "metal" (macOS); see
+	// ResolveBackend.
 	Backend string
 	// Device is the Vulkan device index, or -1 for the library default. It
 	// only takes effect on the first Open in the process.
@@ -103,6 +103,28 @@ func DefaultThreads() int {
 	return max(1, runtime.NumCPU()/2)
 }
 
+// ResolveBackend maps the plugin's backend setting to the name the library
+// takes on goos (spec 034 R5). "" means the library's own default. macOS
+// ships a Metal library, the other platforms a Vulkan one; each has the CPU.
+// On macOS "auto" names Metal so the choice does not depend on the library's
+// device order.
+func ResolveBackend(goos, backend string) (string, error) {
+	gpu := "vulkan"
+	if goos == "darwin" {
+		gpu = "metal"
+	}
+	switch backend {
+	case "", "auto":
+		if goos == "darwin" {
+			return "metal", nil
+		}
+		return "", nil
+	case "cpu", gpu:
+		return backend, nil
+	}
+	return "", fmt.Errorf("backend %q is not available on %s (want auto, cpu or %s)", backend, goos, gpu)
+}
+
 // Open loads the library (once) and the model.
 func Open(opts Options) (Session, error) {
 	if err := loadLibrary(opts); err != nil {
@@ -116,13 +138,11 @@ func Open(opts Options) (Session, error) {
 	if opts.Threads <= 0 {
 		cp.NThreads = int32(DefaultThreads()) //nolint:gosec // bounded by CPU count
 	}
-	switch opts.Backend {
-	case "", "auto":
-	case "cpu", "vulkan":
-		cp.Backend = opts.Backend
-	default:
-		return nil, fmt.Errorf("unknown backend %q (want auto, cpu or vulkan)", opts.Backend)
+	backend, err := ResolveBackend(runtime.GOOS, opts.Backend)
+	if err != nil {
+		return nil, err
 	}
+	cp.Backend = backend
 	ctx, err := sd.NewContext(cp)
 	if err != nil {
 		return nil, fmt.Errorf("load model %s: %w", opts.ModelPath, err)

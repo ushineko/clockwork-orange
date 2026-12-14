@@ -9,6 +9,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 
@@ -100,9 +101,9 @@ func (*stableDiffusion) Schema() []Field {
 		{Key: "threads", Type: TypeInteger, Default: 0, Description: "CPU Threads (0 = half the logical CPUs)"},
 		{
 			Key: "backend", Type: TypeString, Default: "auto", Description: "Backend",
-			Enum: []string{"auto", "cpu", "vulkan"},
+			Enum: []string{"auto", "cpu", "vulkan", "metal"},
 		},
-		{Key: "device", Type: TypeInteger, Default: -1, Description: "GPU Device Index (-1 = library default)"},
+		{Key: "device", Type: TypeInteger, Default: -1, Description: "GPU Device Index (-1 = library default; Vulkan only, ignored on macOS)"},
 	}
 }
 
@@ -242,7 +243,17 @@ func (p *stableDiffusion) generate(ctx context.Context, cfg map[string]any, libD
 	negative := getString(cfg, "negative_prompt", "")
 
 	backend, device := getString(cfg, "backend", "auto"), getInt(cfg, "device", -1)
-	ev.Infof("%s Backend %s, device %d (-1 = library default), library at %s", sdLog, backend, device, libDir)
+	// Fail on a backend this platform lacks before loading a model, and log
+	// what "auto" means here (spec 034 R5).
+	resolved, err := sdgen.ResolveBackend(runtime.GOOS, backend)
+	if err != nil {
+		return 0, err
+	}
+	if resolved == "" {
+		resolved = "library default"
+	}
+	ev.Infof("%s Backend %s (%s), device %d (-1 = library default), library at %s",
+		sdLog, backend, resolved, device, libDir)
 
 	var imageIdx int
 	var mu sync.Mutex

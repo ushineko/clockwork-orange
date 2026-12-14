@@ -23,6 +23,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"sort"
 )
 
@@ -39,9 +40,19 @@ const PinnedVersion = "master-1088-32d516c"
 const versionFile = "VERSION"
 
 // ErrNoLibrary reports a build that embeds no library when none is supplied.
-var ErrNoLibrary = errors.New("this build has no Stable Diffusion library: " +
-	"set " + EnvDir + " to a directory of stable-diffusion.cpp libraries, " +
-	"or build with -tags sdembed")
+var ErrNoLibrary = errors.New(noLibraryMessage(runtime.GOOS, runtime.GOARCH))
+
+// noLibraryMessage explains a missing library. Release builds embed one on
+// every platform except Intel Macs, which have no Metal library (spec 034 R7).
+func noLibraryMessage(goos, goarch string) string {
+	if goos == "darwin" && goarch != "arm64" {
+		return "Stable Diffusion on macOS needs Apple Silicon: this build has no library; " +
+			"set " + EnvDir + " to a directory of stable-diffusion.cpp libraries to use one"
+	}
+	return "this build has no Stable Diffusion library: " +
+		"set " + EnvDir + " to a directory of stable-diffusion.cpp libraries, " +
+		"or build with -tags sdembed"
+}
 
 // Resolve returns a directory that holds the native libraries: EnvDir when
 // set, otherwise the embedded copy extracted into the user cache.
