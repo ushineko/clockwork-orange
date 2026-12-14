@@ -92,31 +92,36 @@ Decided at review (2026-12-14):
 
 ## Acceptance Criteria
 
-- [ ] `build-sd-lib.sh` produces a library set on each of the three runners at
+- [x] `build-sd-lib.sh` produces a library set on each of the three runners at
       the pinned tag, with `VERSION` and `SHA256SUMS`. The macOS set needs no
       newer OS than 13.0, the Windows set imports only staged or system DLLs,
-      and each check fails the job when violated (CI run linked) (R1, R2)
-- [ ] `build-windows` and `build-macos` consume the matrix artifacts and their
+      and each check fails the job when violated (CI run linked) (R1, R2).
+      Run 49394496096.
+- [x] `build-windows` and `build-macos` consume the matrix artifacts and their
       `--self-test` step asserts `[OK]   stable diffusion: master-1088-32d516c`
-      (CI run linked) (R3, R4)
+      (CI run linked) (R3, R4). Run 49394496096.
 - [x] `backend` accepts `metal`. `auto` resolves to Metal on darwin. An
       unsupported backend for the platform fails with the per-platform message.
       A v2.9.5 block still loads and saves unchanged (unit tests) (R5).
       `TestResolveBackend`, `TestSchemaBackendOffersMetal`,
       `TestRunRejectsAnotherPlatformsBackend`; the v2.9.5 fixture test is
       unchanged and passes.
-- [ ] `go vet` and the build pass for `GOOS=windows` and `GOOS=darwin` with
+- [x] `go vet` and the build pass for `GOOS=windows` and `GOOS=darwin` with
       and without `sdembed` (CI and local cross-build) (R3)
-- [ ] On both Windows machines, the packaged installer build runs
+- [x] On both Windows machines, the packaged build runs
       `clockwork-orange plugin run stable_diffusion --force` after
       `models pull sd-1.5` and writes an `sd_*.png`. The log names the Vulkan
-      device, and on the machine without a usable GPU the CPU backend (R1–R3)
+      device, and on the machine without a usable GPU the CPU backend (R1–R3).
+      Run with the CI zip's `clockwork-orange.exe`, the same file the installer
+      packs, from a temp folder, so the installed release was not replaced.
+      Both machines have a Vulkan device; the CPU backend was run by setting
+      `backend=cpu` on the iGPU machine.
 - [ ] On the Mac, the app bundle from the release zip, after
       `xattr -dr com.apple.quarantine`, runs the same through the bundled CLI
       and from the GUI's Plugins section, on Metal. `codesign --verify --strict`
       still passes on the bundle (R5, R6)
 - [x] README and changelog updated (R8)
-- [ ] `make test`, `make lint` pass, `govulncheck ./...` clean or findings
+- [x] `make test`, `make lint` pass, `govulncheck ./...` clean or findings
       listed here
 
 The live generations on real Windows and macOS machines are the
@@ -165,7 +170,23 @@ using the CI artifacts from the branch's workflow run.
    section. Record the Metal line, the time and the PNG.
 3. Re-run `codesign --verify --strict` on the installed bundle.
 
-Results are recorded here after the run.
+**Results (2026-12-14, CI run 49394496096 artifacts)**
+
+| Machine | Backend | Steps (768x512) | Sampling | Note |
+|---|---|---|---|---|
+| Windows, RTX 3060 Ti | auto → Vulkan0 | 20 | 38.0 s | first run, 59 s end to end |
+| Windows KVM guest, Intel UHD 770 (passed through) | auto → Vulkan0 | 20 | 239.4 s | first run |
+| same | cpu (ggml-cpu-alderlake) | 5 | 53.6 s | 10.7 s/step; the iGPU is no faster than the CPU |
+| Mac, M1 Max, app bundle from the zip | auto → Metal (MTL0) | 20 | 125.8 s | first run after a fresh extraction |
+
+Every run wrote a 2560x1440 `sd_*.png` of the prompt. Each self-test printed
+`[OK]   stable diffusion: master-1088-32d516c`. The library extracted to
+`%LOCALAPPDATA%\clockwork-orange\sd\<hash>\` on Windows, with Vulkan
+and the best CPU variant (`haswell`, `alderlake`) loaded from there.
+`codesign --verify --strict` passed on the bundle before and after the run.
+The runs used a temp `USERPROFILE` / `HOME` and config, so the installed
+release, its configuration and its history were not touched. Models went to
+the real default model folder, where they stay for later use.
 
 ### Prod visibility
 
