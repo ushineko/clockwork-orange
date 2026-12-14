@@ -2,7 +2,7 @@
 
 **Issue**: #69
 
-## Status: INCOMPLETE
+## Status: COMPLETE
 
 - **Priority**: Medium
 - **Estimated Complexity**: Medium
@@ -12,7 +12,14 @@
 
 ## Executive Summary
 
-*(Filled in before the PR.)*
+The Windows installer and zip and the macOS app now carry a stable-diffusion.cpp
+library built in CI: Vulkan plus the CPU variants on Windows, and Metal on Apple
+Silicon (macOS 13 and newer). `build-sd-lib.sh` builds on all three platforms
+and fails on what would break loading: glibc on Linux, minimum OS and
+non-relative dependencies on macOS, and imports outside Windows or the staged
+MSVC runtime on Windows. `backend` gains `metal`. Review first: the Windows and
+macOS branches of `scripts/build-sd-lib.sh` and the `build-sd-lib` matrix in
+`build.yml`. Proven by real generations on both Windows machines and the Mac.
 
 ## Context
 
@@ -116,10 +123,14 @@ Decided at review (2026-12-14):
       packs, from a temp folder, so the installed release was not replaced.
       Both machines have a Vulkan device; the CPU backend was run by setting
       `backend=cpu` on the iGPU machine.
-- [ ] On the Mac, the app bundle from the release zip, after
+- [x] On the Mac, the app bundle from the release zip, after
       `xattr -dr com.apple.quarantine`, runs the same through the bundled CLI
       and from the GUI's Plugins section, on Metal. `codesign --verify --strict`
       still passes on the bundle (R5, R6)
+      The CLI path and `codesign` were run on 2026-12-14. The GUI was started
+      from the zip's bundle, and a Run from Plugins > stable_diffusion with the
+      user's own configuration wrote a PNG (confirmed by the user the same
+      day).
 - [x] README and changelog updated (R8)
 - [x] `make test`, `make lint` pass, `govulncheck ./...` clean or findings
       listed here
