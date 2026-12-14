@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -94,6 +95,32 @@ func TestSchemaKeepsTheV295KeysInOrder(t *testing.T) {
 		"safety_checker", "guidance_scale", "download_dir", "interval", "limit", "max_files",
 		"seed", "threads", "backend", "device",
 	}, keys)
+}
+
+// Spec 034 R5: the enum grows by "metal" and keeps the earlier values, so a
+// block written by 4.x before it still validates.
+func TestSchemaBackendOffersMetal(t *testing.T) {
+	for _, f := range (&stableDiffusion{}).Schema() {
+		if f.Key == "backend" {
+			require.Equal(t, []string{"auto", "cpu", "vulkan", "metal"}, f.Enum)
+			return
+		}
+	}
+	t.Fatal("no backend key")
+}
+
+// Spec 034 R5: a backend this platform has no library for fails before a
+// model is loaded, and the message names the platform's own GPU backend.
+func TestRunRejectsAnotherPlatformsBackend(t *testing.T) {
+	fake := &fakeSD{}
+	p, _, cfg, _ := sdFixture(t, fake)
+	cfg["backend"] = "metal"
+	if runtime.GOOS == "darwin" {
+		cfg["backend"] = "vulkan"
+	}
+	_, err := p.Run(context.Background(), cfg, events.Events{})
+	require.ErrorContains(t, err, "not available on "+runtime.GOOS)
+	require.Empty(t, fake.opts.LibDir, "the model was opened")
 }
 
 func TestRunGeneratesSavesRecordsAndReports(t *testing.T) {

@@ -119,17 +119,20 @@ SD_EMBED_DIR=internal/sdlib/embedded
 
 .PHONY: sd-lib
 sd-lib: ## Stage the stable-diffusion.cpp libraries to embed: make sd-lib SD_LIB_SRC=<dir>
-	@test -n "$(SD_LIB_SRC)" || { echo "set SD_LIB_SRC to a directory holding libstable-diffusion.so and its libraries (spec 031 R9)" >&2; exit 2; }
-	@test -f "$(SD_LIB_SRC)/libstable-diffusion.so" || { echo "$(SD_LIB_SRC)/libstable-diffusion.so not found" >&2; exit 2; }
+	@test -n "$(SD_LIB_SRC)" || { echo "set SD_LIB_SRC to a directory holding the stable-diffusion.cpp libraries (spec 031 R9)" >&2; exit 2; }
+	@test -n "$(SD_LIB_GLOB)" || { echo "no libstable-diffusion.so, libstable-diffusion.dylib or stable-diffusion.dll in $(SD_LIB_SRC)" >&2; exit 2; }
 	find $(SD_EMBED_DIR) -mindepth 1 ! -name .gitkeep -delete
-	cp -L $(SD_LIB_SRC)/*.so* $(SD_EMBED_DIR)/
+	cp -L $(SD_LIB_SRC)/$(SD_LIB_GLOB) $(SD_EMBED_DIR)/
 	printf '%s\n' '$(SD_VERSION)' > $(SD_EMBED_DIR)/VERSION
 
-SD_BACKEND?=vulkan
+# The platform's own library set, whichever SD_LIB_SRC holds (spec 034).
+SD_LIB_GLOB=$(if $(wildcard $(SD_LIB_SRC)/libstable-diffusion.so),*.so*,$(if $(wildcard $(SD_LIB_SRC)/libstable-diffusion.dylib),*.dylib,$(if $(wildcard $(SD_LIB_SRC)/stable-diffusion.dll),*.dll)))
+
+SD_BACKEND?=$(if $(filter Darwin,$(shell uname -s)),metal,vulkan)
 SD_LIB_BUILD_DIR?=build/sd-lib
 
 .PHONY: sd-lib-build
-sd-lib-build: ## Build the stable-diffusion.cpp libraries at SD_VERSION into build/sd-lib (cmake, a C++ toolchain, Vulkan headers, glslc)
+sd-lib-build: ## Build the stable-diffusion.cpp libraries at SD_VERSION into build/sd-lib (cmake, a C++ toolchain; Vulkan headers and glslc, or Metal on macOS)
 	./scripts/build-sd-lib.sh $(SD_VERSION) $(SD_LIB_BUILD_DIR) $(SD_BACKEND)
 
 .PHONY: build-sd

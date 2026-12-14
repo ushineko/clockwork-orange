@@ -243,13 +243,16 @@ takes effect without a restart.
 
 The `stable_diffusion` plugin generates wallpapers on this machine with
 [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp), on the
-CPU or a Vulkan GPU. Nothing is sent to a service.
+CPU or a GPU: Vulkan on Linux and Windows, Metal on Apple Silicon Macs.
+Nothing is sent to a service.
 
 **How it is embedded.** The program stays one file to install. The native
 library (stable-diffusion.cpp, ggml and the Vulkan backend, about 96 MB) is
 built in CI from the pinned tag `master-1088-32d516c` and compiled into the
-binary with `go:embed`. On first use it is extracted to
-`~/.cache/clockwork-orange/sd/<hash>/` and loaded at run time through
+binary with `go:embed`. On first use it is extracted to the user cache
+(`~/.cache/clockwork-orange/sd/<hash>/` on Linux,
+`%LOCALAPPDATA%\clockwork-orange\sd\<hash>\` on Windows,
+`~/Library/Caches/clockwork-orange/sd/<hash>/` on macOS) and loaded at run time through
 [malina](https://github.com/ardanlabs/malina) and `purego`, so the build needs
 no C++ toolchain. A `VERSION` file in the library is checked against the pinned
 tag before loading, because a mismatched library crashes the process.
@@ -261,9 +264,16 @@ package. The `.deb` and the installer carry the CI-built library and need glibc
 2.38 and `GLIBCXX_3.4.32` (Ubuntu 24.04 or Debian 13 or newer; Debian 12 cannot
 load it). The Arch/AUR package builds the library itself with cmake and the
 Vulkan headers while it installs, which adds about a quarter of an hour, and
-has no glibc floor of its own. Windows and macOS builds do not carry it yet;
-there the plugin reports that the library is missing. To build one yourself, run
-`make sd-lib-build` (needs cmake, a C++ toolchain, Vulkan headers and `glslc`),
+has no glibc floor of its own.
+
+The Windows installer and zip carry a Vulkan library with the CPU fallback,
+built with MSVC, with the Visual C++ runtime DLLs it needs alongside, so no
+redistributable has to be installed. A machine without a Vulkan driver
+generates on the CPU. The macOS app carries a Metal library for Apple Silicon
+that needs macOS 13 or newer; an Intel Mac build carries none and the plugin
+says it needs Apple Silicon. To build one yourself, run
+`make sd-lib-build` (needs cmake and a C++ toolchain; Vulkan headers and
+`glslc` on Linux, the Vulkan SDK, MSVC and ninja on Windows, Xcode on macOS),
 or point `make sd-lib SD_LIB_SRC=<dir>` at a library you already have, then
 `make build-sd` or `make build-gui-sd`.
 
@@ -271,7 +281,10 @@ or point `make sd-lib SD_LIB_SRC=<dir>` at a library you already have, then
 catalog and `models pull <name>` downloads one, as does the Pull button in the
 window's Models card. A pull resumes if interrupted and is checked against a
 pinned SHA-256 before it is used. The default folder is
-`~/.local/share/clockwork-orange/models` (`CLOCKWORK_MODELS_DIR` overrides it).
+`~/.local/share/clockwork-orange/models` on Linux,
+`%LOCALAPPDATA%\clockwork-orange\models` on Windows and
+`~/Library/Application Support/clockwork-orange/models` on macOS
+(`CLOCKWORK_MODELS_DIR` overrides it).
 
 | Name | File | Size | Licence |
 |---|---|---|---|
@@ -286,9 +299,11 @@ in the catalog but has not been run. Other architectures that
 stable-diffusion.cpp reads may load from a path, but are not tested here.
 
 Prompts follow the 2.9.x keys. A comma-separated string is split into several
-prompts, so pass a one-item list to keep a prompt with commas whole. On a
-machine with several GPUs, `device` picks one; the default is whichever Vulkan
-lists first, which can be an integrated GPU.
+prompts, so pass a one-item list to keep a prompt with commas whole.
+`backend` is `auto`, `cpu`, `vulkan` (Linux, Windows) or `metal` (macOS, where
+`auto` means Metal). On a machine with several GPUs, `device` picks the Vulkan
+one; the default is whichever Vulkan lists first, which can be an integrated
+GPU. macOS has one Metal device and ignores `device`.
 
 ## Upgrading from 2.9.x
 
@@ -333,6 +348,12 @@ Every change worth telling a user about adds a line here under
 `### Unreleased`, in the same commit as the change. Releasing renames that
 heading to the version and its date, and those lines become the release
 notes.
+
+### Unreleased
+
+- The Stable Diffusion plugin works on Windows (Vulkan, or the CPU without a
+  Vulkan driver) and on Apple Silicon Macs (Metal): the Windows installer and
+  zip and the macOS app now carry the library. `backend` accepts `metal`.
 
 ### v4.8.3 (2026-12-12)
 
