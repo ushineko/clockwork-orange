@@ -82,14 +82,13 @@ case "$plat" in
         [ -n "${VCToolsRedistDir:-}" ] || { echo "VCToolsRedistDir is not set: load the MSVC environment" >&2; exit 2; }
         plat_flags=(-G Ninja -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl -DCMAKE_CXX_FLAGS=/bigobj
             -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON)
-        # Git Bash rewrites arguments that look like POSIX paths (/bigobj
-        # included) before a native program sees them. Pass every argument as
-        # written and give cmake native paths instead.
-        export MSYS2_ARG_CONV_EXCL='*'
         ;;
 esac
 
 work=$(mktemp -d)
+# On Windows, use the C:/... form throughout: Git Bash and the native tools
+# (git, cmake) both read it, and no path conversion is involved.
+if [ "$plat" = windows ]; then work=$(cygpath -m "$work"); fi
 cleanup() { rm -rf "$work"; }
 trap cleanup EXIT
 
@@ -107,12 +106,16 @@ case "$tag" in
     *) echo "checkout is $built but the tag is $tag: refusing to build a different version" >&2; exit 1 ;;
 esac
 
+# Git Bash rewrites arguments that look like POSIX paths (/bigobj included)
+# before a native program sees them; cmake gets every argument as written.
+# The variable is ignored outside Git Bash.
 native() { if [ "$plat" = windows ]; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
 
 echo "configuring ($plat, $backend) ..."
-cmake -S "$(native "$src")" -B "$(native "$work/build")" "${common[@]}" "${plat_flags[@]}" "${backend_flags[@]}"
+MSYS2_ARG_CONV_EXCL='*' cmake -S "$(native "$src")" -B "$(native "$work/build")" \
+    "${common[@]}" "${plat_flags[@]}" "${backend_flags[@]}"
 echo "building ..."
-cmake --build "$(native "$work/build")" --config Release --parallel "$jobs"
+MSYS2_ARG_CONV_EXCL='*' cmake --build "$(native "$work/build")" --config Release --parallel "$jobs"
 
 bin="$work/build/bin"
 rm -rf "$out"

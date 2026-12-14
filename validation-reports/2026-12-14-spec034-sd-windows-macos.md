@@ -60,3 +60,12 @@ a model loads. The Intel-Mac error names Apple Silicon.
 **PASSED** for this commit. Pending before the spec is complete: the CI
 matrix run (Windows library and the R1/R2 import check), the two Windows
 machines, and the packaged macOS bundle.
+
+### Follow-up: Windows path handling (CI run 49389826388)
+
+The first CI run built the Linux and macOS libraries and failed on Windows
+before configuring. `MSYS2_ARG_CONV_EXCL` was exported for the whole script,
+so Git's native `git.exe` received an unconverted `/tmp/...` path and cloned
+outside the directory cmake then read. The work directory is now in `C:/...`
+form from the start, and the variable applies only to the cmake calls.
+`shellcheck` clean; no Go change.
