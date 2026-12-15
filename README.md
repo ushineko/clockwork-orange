@@ -349,7 +349,7 @@ Every change worth telling a user about adds a line here under
 heading to the version and its date, and those lines become the release
 notes.
 
-### Unreleased
+### v4.9.0 (2026-12-15)
 
 - The Stable Diffusion plugin works on Windows (Vulkan, or the CPU without a
   Vulkan driver) and on Apple Silicon Macs (Metal): the Windows installer and
