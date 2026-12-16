@@ -86,7 +86,7 @@ type Deps struct {
 	Now       func() time.Time
 
 	// The stable_diffusion plugin's seams (spec 031). A zero value means the
-	// real thing: sdgen.Open, sdlib.Resolve, the default models directory and
+	// real thing: sdworker.Open, sdlib.Resolve, the default models directory and
 	// math/rand.
 	SDOpen sdgen.Opener
 	SDLib  func() (string, error)

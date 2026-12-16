@@ -22,9 +22,12 @@ import (
 	"github.com/ushineko/clockwork-orange/internal/buildinfo"
 	"github.com/ushineko/clockwork-orange/internal/core"
 	"github.com/ushineko/clockwork-orange/internal/gui"
+	"github.com/ushineko/clockwork-orange/internal/sdworker"
 )
 
 func main() {
+	// A Stable Diffusion worker serves and exits here, before any flag parsing (spec 035).
+	sdworker.MaybeRun()
 	section := flag.String("section", "",
 		"open on this section: "+strings.Join(gui.SectionNames(), ", "))
 	scheme := flag.String("scheme", "",

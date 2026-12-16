@@ -349,6 +349,14 @@ Every change worth telling a user about adds a line here under
 heading to the version and its date, and those lines become the release
 notes.
 
+### Unreleased
+
+- Stable Diffusion now generates in a separate process that exits when the run
+  ends. The service and the window no longer keep the model, the library and
+  the GPU driver's memory after a run: before, each run left them holding about
+  a gigabyte more on an NVIDIA desk, and an hourly interval grew by about
+  100 MB a run (#71).
+
 ### v4.9.0 (2026-12-15)
 
 - The Stable Diffusion plugin works on Windows (Vulkan, or the CPU without a

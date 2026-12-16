@@ -19,6 +19,7 @@ import (
 	"github.com/ushineko/clockwork-orange/internal/models"
 	"github.com/ushineko/clockwork-orange/internal/sdgen"
 	"github.com/ushineko/clockwork-orange/internal/sdlib"
+	"github.com/ushineko/clockwork-orange/internal/sdworker"
 )
 
 const (
@@ -117,12 +118,14 @@ func modelNames() []string {
 
 var errSDNothing = errors.New("no images generated")
 
-// sdOpener, sdLibDir and sdStore return the injected dependency or the real one.
+// opener, libDir and store return the injected dependency or the real one.
+// The real opener generates in a worker process (spec 035), so the native
+// library's memory is returned when a run ends.
 func (p *stableDiffusion) opener() sdgen.Opener {
 	if p.deps.SDOpen != nil {
 		return p.deps.SDOpen
 	}
-	return sdgen.Open
+	return sdworker.Open
 }
 
 func (p *stableDiffusion) libDir() (string, error) {
