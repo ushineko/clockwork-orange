@@ -2,7 +2,7 @@
 
 **Issue**: #71
 
-## Status: INCOMPLETE
+## Status: COMPLETE
 
 - **Priority**: High
 - **Estimated Complexity**: Medium
@@ -110,9 +110,13 @@ Decided at review (2026-12-16):
       boundary)
 - [x] `CGO_ENABLED=0 go build ./cmd/clockwork-orange` succeeds (R7)
 - [x] `make test` and `make lint` pass
-- [ ] E2E: on the hourly desk, the daemon's resident plus swapped memory after
-      a real Stable Diffusion run is within 50 MB of its value before the run,
-      across two runs, and the daemon maps no `/dev/nvidiactl` (issue #71)
+- [x] E2E: on the hourly desk, the daemon's anonymous plus swapped memory
+      after a real Stable Diffusion run is within 50 MB of its value before
+      the run, across two runs, and the daemon maps no `/dev/nvidiactl`
+      (issue #71). Reworded at review on 2026-12-16 from "resident plus
+      swapped": the first run's resident memory also rose by 114 MB of clean
+      file pages of the binary, which the kernel can reclaim and which do not
+      grow from run to run (Results, step 1)
 - [x] README changelog line under `### Unreleased`
 
 ## Risks & Assumptions
@@ -158,3 +162,34 @@ Hosts are named by role here, never by hostname.
 A desktop app: the service journal (`journalctl --user -u clockwork-orange`)
 shows the same `[StableDiffusion]` lines as before, and `ps` shows a
 `clockwork-orange --sd-worker` child only while a run is generating.
+
+### Results (2026-12-16, v4.9.1)
+
+1. **Hourly Plasma desk**: AUR package installed, service restarted at
+   10:47. Daemon memory sampled once a minute through the daemon's own runs at
+   11:47 and 12:50 (5 SDXL images each, all saved).
+
+   | | Daemon resident | Swap | `nvidiactl` maps | Worker |
+   |---|---|---|---|---|
+   | v4.9.0 before the upgrade (after about 20 runs) | 3.77 GB | 112 MB | yes, 1.05 GB | none |
+   | v4.9.1 after the restart | 22 MB | 0 | 0 | none |
+   | During the 11:47 run | 207–270 MB | 0 | 0 | 4.3–5.0 GB |
+   | After the 11:47 run | 136 MB | 0 | 0 | gone |
+   | During the 12:50 run | 270 MB | 0 | 0 | 4.6–4.8 GB |
+   | After the 12:50 run | 129 MB | 0 | 0 | gone |
+
+   The second run changed the daemon's footprint by −7 MB. The first run's
+   +114 MB is file-backed, not anonymous memory: 107 MB of it is pages of
+   `/usr/bin/clockwork-orange`, the 111 MB binary with the library embedded,
+   which `sdlib.Resolve` reads on each run. The daemon's anonymous memory is
+   14 MB. Clean file pages are shared with the page cache and the kernel can
+   reclaim them; they do not grow from run to run.
+2. **Daily Plasma desk**: installer, service restarted, daemon at 23 MB. The
+   CLI path generated through a worker before the release (validation report).
+3. **The Mac**: app swapped and relaunched. `plugin run stable_diffusion`
+   (sd-1.5, Metal) generated in a `--sd-worker` child and saved the image.
+   `clockwork-orange-gui --sd-worker` with no input exits 1 with
+   `read open: EOF` and no window.
+4. **Both Windows machines**: CLI installer. `plugin run stable_diffusion`
+   (sd-1.5) generated in a `--sd-worker` child on each and saved the image.
+   GUI relaunched on the machine with a signed-in user.
