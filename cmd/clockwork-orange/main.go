@@ -14,8 +14,11 @@ import (
 	"os"
 
 	"github.com/ushineko/clockwork-orange/internal/cli"
+	"github.com/ushineko/clockwork-orange/internal/sdworker"
 )
 
 func main() {
+	// A Stable Diffusion worker serves and exits here, before any flag parsing (spec 035).
+	sdworker.MaybeRun()
 	os.Exit(cli.NewApp(cli.Options{}).Execute(context.Background(), os.Args[1:], os.Stdout, os.Stderr))
 }
