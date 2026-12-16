@@ -349,7 +349,7 @@ Every change worth telling a user about adds a line here under
 heading to the version and its date, and those lines become the release
 notes.
 
-### Unreleased
+### v4.9.1 (2026-12-16)
 
 - Stable Diffusion now generates in a separate process that exits when the run
   ends. The service and the window no longer keep the model, the library and
